@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import {
   Dialog,
@@ -18,6 +18,8 @@ interface EditorDialogProps {
   description?: string;
   /** Action buttons rendered in the footer, e.g. Cancel / Confirm. */
   footer?: ReactNode;
+  /** Element to focus when the dialog opens. Defaults to the first tabbable element. */
+  initialFocus?: RefObject<HTMLElement | null>;
   children?: ReactNode;
 }
 
@@ -31,11 +33,14 @@ export function EditorDialog({
   title,
   description,
   footer,
+  initialFocus,
   children,
 }: EditorDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-3xl border border-surface-border bg-elevated p-6 text-copy-primary ring-0 sm:max-w-md">
+      <DialogContent
+        initialFocus={initialFocus}
+        className="rounded-3xl border border-surface-border bg-elevated p-6 text-copy-primary ring-0 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-copy-primary">{title}</DialogTitle>
           {description ? (
