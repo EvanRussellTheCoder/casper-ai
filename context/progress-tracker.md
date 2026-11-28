@@ -9,11 +9,18 @@ change.
 
 ## Current Goal
 
-- 01 Design System: install/configure shadcn/ui, lucide-react, and `cn()` helper matching the dark theme.
+- 02 Editor chrome complete. Awaiting the next feature spec.
 
 ## Completed
 
 - 01 Design System (`context/feature-specs/01-design-system.md`): shadcn/ui configured (`base-nova`, dark tokens in `globals.css`); Button, Card, Dialog, Input, Tabs, Textarea and ScrollArea added to `components/ui/` and left as generated; `lucide-react` installed; `cn()` in `lib/utils.ts`. Verified: all imports typecheck, `cn()` merges conflicting classes correctly, lint is clean, and the components use only theme tokens.
+
+- 02 Editor chrome (`context/feature-specs/02-editor.md`):
+  - [x] `components/editor/editor-navbar.tsx` — `h-12` navbar with left/center/right sections; left holds the sidebar toggle (`PanelLeftOpen` / `PanelLeftClose` from `isSidebarOpen`); center and right empty; `bg-surface` with `border-surface-border` bottom border. Props: `isSidebarOpen`, `onToggleSidebar`.
+  - [x] `components/editor/project-sidebar.tsx` — `fixed` overlay below the navbar (does not push content), slides in from the left via `translate-x`, `inert` when closed. Props: `isOpen`, optional `onClose` for the header close button. `Projects` header, Tabs (My Projects / Shared) with empty placeholders, full-width `New Project` button with `Plus` icon (no action yet).
+  - [x] `components/editor/editor-dialog.tsx` — dialog pattern wrapping shadcn `Dialog` with project tokens (`bg-elevated`, `rounded-3xl`); supports `title`, `description`, `footer` actions and body `children`. No concrete dialogs built.
+  - [x] Verified: `tsc --noEmit` clean, eslint clean.
+- Editor layout: `app/editor/layout.tsx` (server component) renders `components/editor/editor-shell.tsx` (client), which owns the sidebar open/closed state (closed by default) and lays out navbar → floating sidebar → `<main>` content area. `app/editor/page.tsx` is a placeholder canvas area. Verified: typecheck, lint, and `next build` clean; `/editor` prerenders statically.
 
 ## In Progress
 
@@ -21,11 +28,11 @@ change.
 
 ## Next Up
 
-- [First unit to build]
+- [Next unit after 02 Editor chrome]
 
 ## Open Questions
 
-- [Any unresolved product or technical decisions]
+- The editor currently lives at `/editor` with no project ID in the URL. Revisit the route shape (e.g. `/editor/[projectId]`) when projects are introduced.
 
 ## Architecture Decisions
 
