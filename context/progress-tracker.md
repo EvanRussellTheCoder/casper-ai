@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- 02 Editor chrome complete. Awaiting the next feature spec.
+- 03 Auth (`context/feature-specs/03-auth.md`): wire Clerk into the app — provider, auth pages, redirects, route protection, user menu.
 
 ## Completed
 
@@ -22,13 +22,22 @@ change.
   - [x] Verified: `tsc --noEmit` clean, eslint clean.
 - Editor layout: `app/editor/layout.tsx` (server component) renders `components/editor/editor-shell.tsx` (client), which owns the sidebar open/closed state (closed by default) and lays out navbar → floating sidebar → `<main>` content area. `app/editor/page.tsx` is a placeholder canvas area. Verified: typecheck, lint, and `next build` clean; `/editor` prerenders statically.
 
+- 03 Auth (`context/feature-specs/03-auth.md`):
+  - [x] `@clerk/ui` installed.
+  - [x] `app/layout.tsx` — `ClerkProvider` wraps the root layout with `dark` from `@clerk/ui/themes`; appearance variables reference the CSS tokens in `globals.css` (no hardcoded colors).
+  - [x] `proxy.ts` at the root — `clerkMiddleware` callback; paths matching `NEXT_PUBLIC_CLERK_SIGN_IN_URL` / `NEXT_PUBLIC_CLERK_SIGN_UP_URL` (and their sub-paths) are public; every other route calls `auth.protect()`.
+  - [x] `app/sign-in/[[...sign-in]]` and `app/sign-up/[[...sign-up]]` — Clerk `<SignIn />` / `<SignUp />` in `<Suspense>`, inside `components/auth/auth-layout.tsx` (two-panel on `lg+`: logo, tagline, text-only feature list | centered form; form only on small screens).
+  - [x] `app/page.tsx` — redirects signed-in users to `/editor` and signed-out users to sign-in (auth read inside `<Suspense>` for Cache Components).
+  - [x] Clerk `UserButton` in the editor navbar right section (default menu/profile flows).
+  - [x] Verified: `tsc --noEmit`, eslint, and `npm run build` clean. Signed-out requests to `/`, `/editor`, and other paths are intercepted by the proxy (Clerk dev handshake). End-to-end sign-in flow still needs a manual browser check.
+
 ## In Progress
 
 - None.
 
 ## Next Up
 
-- [Next unit after 02 Editor chrome]
+- [Next unit after 03 Auth]
 
 ## Open Questions
 
@@ -36,8 +45,8 @@ change.
 
 ## Architecture Decisions
 
-- [Decisions made that affect the system design or
-  data model — include why the decision was made]
+- Route protection lives in `proxy.ts` as a `clerkMiddleware` callback that checks the auth env-var paths directly, not `createRouteMatcher`, because `createRouteMatcher` is deprecated in `@clerk/nextjs` 7. When API routes and Server Functions are added, they still call `auth()` / `auth.protect()` themselves (invariant 3: auth is enforced at every mutation boundary).
+- `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up` were added to `.env.local` (they were missing; the spec assumes they exist). These are Clerk's standard variable names. They must also be set in every deployed environment.
 
 ## Session Notes
 
