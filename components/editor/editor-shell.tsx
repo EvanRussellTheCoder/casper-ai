@@ -8,15 +8,17 @@ import { ProjectSidebar } from "@/components/editor/project-sidebar";
 import { cn } from "@/lib/utils";
 
 interface EditorShellProps {
+  /** Server-rendered project lists for the sidebar. */
+  projectLists: ReactNode;
   children: ReactNode;
 }
 
 /**
  * Editor chrome: navbar on top, floating project sidebar, and the editor
  * content area below. Owns the sidebar open/closed state and provides
- * project dialog state to the sidebar and editor pages.
+ * project actions to the sidebar and editor pages.
  */
-export function EditorShell({ children }: EditorShellProps) {
+export function EditorShell({ projectLists, children }: EditorShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const closeSidebar = () => setIsSidebarOpen(false);
 
@@ -36,7 +38,11 @@ export function EditorShell({ children }: EditorShellProps) {
             isSidebarOpen ? "opacity-100" : "pointer-events-none opacity-0"
           )}
         />
-        <ProjectSidebar isOpen={isSidebarOpen} onClose={closeSidebar} />
+        <ProjectSidebar
+          isOpen={isSidebarOpen}
+          onClose={closeSidebar}
+          projectLists={projectLists}
+        />
         <main className="relative min-h-0 flex-1">{children}</main>
       </div>
     </ProjectDialogsProvider>

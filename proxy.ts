@@ -12,9 +12,18 @@ function isPublicPath(pathname: string): boolean {
   );
 }
 
-// Protect everything by default; only the sign-in and sign-up paths are public.
+/**
+ * API route handlers enforce auth themselves so they can return a JSON `401`.
+ * `auth.protect()` would answer signed-out API requests with a `404` instead.
+ */
+function isApiPath(pathname: string): boolean {
+  return pathname === "/api" || pathname.startsWith("/api/");
+}
+
+// Protect every page by default; only the sign-in and sign-up paths are public.
 export default clerkMiddleware(async (auth, request) => {
-  if (!isPublicPath(request.nextUrl.pathname)) {
+  const { pathname } = request.nextUrl;
+  if (!isPublicPath(pathname) && !isApiPath(pathname)) {
     await auth.protect();
   }
 });

@@ -2,24 +2,33 @@
 
 import type { FormEvent } from "react";
 
+import { DialogError } from "@/components/editor/dialog-error";
 import { EditorDialog } from "@/components/editor/editor-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { ProjectDialogsController } from "@/hooks/use-project-dialogs";
+import type { ProjectActionsController } from "@/hooks/use-project-actions";
 
 const FORM_ID = "create-project-form";
 
 interface CreateProjectDialogProps {
-  controller: ProjectDialogsController;
+  controller: ProjectActionsController;
 }
 
 export function CreateProjectDialog({ controller }: CreateProjectDialogProps) {
-  const { openDialog, name, slug, isSubmitting, setName, close, submitCreate } =
-    controller;
+  const {
+    openDialog,
+    name,
+    roomId,
+    isSubmitting,
+    error,
+    setName,
+    close,
+    submitCreate,
+  } = controller;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    submitCreate();
+    void submitCreate();
   }
 
   return (
@@ -33,7 +42,11 @@ export function CreateProjectDialog({ controller }: CreateProjectDialogProps) {
           <Button variant="ghost" onClick={close} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button type="submit" form={FORM_ID} disabled={!slug || isSubmitting}>
+          <Button
+            type="submit"
+            form={FORM_ID}
+            disabled={!roomId || isSubmitting}
+          >
             Create
           </Button>
         </>
@@ -55,11 +68,12 @@ export function CreateProjectDialog({ controller }: CreateProjectDialogProps) {
           disabled={isSubmitting}
         />
         <p className="text-xs text-copy-muted" aria-live="polite">
-          Slug:{" "}
+          Room ID:{" "}
           <span className="font-mono text-copy-secondary">
-            {slug || "—"}
+            {roomId || "—"}
           </span>
         </p>
+        <DialogError message={error} />
       </form>
     </EditorDialog>
   );

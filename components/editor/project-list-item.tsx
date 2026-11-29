@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { Project } from "@/types/project";
 
 interface ProjectListItemProps {
@@ -16,13 +19,22 @@ export function ProjectListItem({
   onRename,
   onDelete,
 }: ProjectListItemProps) {
+  const pathname = usePathname();
   const isOwner = project.role === "owner";
+  const isActive = pathname === `/editor/${encodeURIComponent(project.id)}`;
 
   return (
     <li className="group flex items-center gap-1 rounded-xl px-3 py-2 hover:bg-subtle">
-      <span className="min-w-0 flex-1 truncate text-sm text-copy-secondary group-hover:text-copy-primary">
+      <Link
+        href={`/editor/${encodeURIComponent(project.id)}`}
+        aria-current={isActive ? "page" : undefined}
+        className={cn(
+          "min-w-0 flex-1 truncate text-sm text-copy-secondary group-hover:text-copy-primary",
+          isActive && "text-copy-primary"
+        )}
+      >
         {project.name}
-      </span>
+      </Link>
 
       {isOwner ? (
         <div className="flex shrink-0 items-center gap-0.5 md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">

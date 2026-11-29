@@ -2,15 +2,16 @@
 
 import { useRef, type FormEvent } from "react";
 
+import { DialogError } from "@/components/editor/dialog-error";
 import { EditorDialog } from "@/components/editor/editor-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { ProjectDialogsController } from "@/hooks/use-project-dialogs";
+import type { ProjectActionsController } from "@/hooks/use-project-actions";
 
 const FORM_ID = "rename-project-form";
 
 interface RenameProjectDialogProps {
-  controller: ProjectDialogsController;
+  controller: ProjectActionsController;
 }
 
 export function RenameProjectDialog({ controller }: RenameProjectDialogProps) {
@@ -18,17 +19,18 @@ export function RenameProjectDialog({ controller }: RenameProjectDialogProps) {
     openDialog,
     target,
     name,
-    slug,
     isSubmitting,
+    error,
     setName,
     close,
     submitRename,
   } = controller;
   const inputRef = useRef<HTMLInputElement>(null);
+  const canSubmit = name.trim() !== "" && name.trim() !== target?.name;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    submitRename();
+    if (canSubmit) void submitRename();
   }
 
   return (
@@ -43,7 +45,11 @@ export function RenameProjectDialog({ controller }: RenameProjectDialogProps) {
           <Button variant="ghost" onClick={close} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button type="submit" form={FORM_ID} disabled={!slug || isSubmitting}>
+          <Button
+            type="submit"
+            form={FORM_ID}
+            disabled={!canSubmit || isSubmitting}
+          >
             Rename
           </Button>
         </>
@@ -64,6 +70,7 @@ export function RenameProjectDialog({ controller }: RenameProjectDialogProps) {
           autoComplete="off"
           disabled={isSubmitting}
         />
+        <DialogError message={error} />
       </form>
     </EditorDialog>
   );
