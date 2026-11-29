@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 interface EditorDialogProps {
   open: boolean;
@@ -20,6 +21,8 @@ interface EditorDialogProps {
   footer?: ReactNode;
   /** Element to focus when the dialog opens. Defaults to the first tabbable element. */
   initialFocus?: RefObject<HTMLElement | null>;
+  /** Extra classes for the dialog panel, e.g. a wider `sm:max-w-*`. */
+  className?: string;
   children?: ReactNode;
 }
 
@@ -34,13 +37,17 @@ export function EditorDialog({
   description,
   footer,
   initialFocus,
+  className,
   children,
 }: EditorDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         initialFocus={initialFocus}
-        className="rounded-3xl border border-surface-border bg-elevated p-6 text-copy-primary ring-0 sm:max-w-md">
+        className={cn(
+          "rounded-3xl border border-surface-border bg-elevated p-6 text-copy-primary ring-0 sm:max-w-md",
+          className,
+        )}>
         <DialogHeader>
           <DialogTitle className="text-copy-primary">{title}</DialogTitle>
           {description ? (

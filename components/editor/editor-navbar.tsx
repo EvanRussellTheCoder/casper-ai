@@ -4,6 +4,7 @@ import { UserButton } from "@clerk/nextjs";
 import { PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
 
 import { ShareButton } from "@/components/editor/share-button";
+import { TemplatesButton } from "@/components/editor/templates-button";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/types/project";
@@ -55,6 +56,7 @@ export function EditorNavbar({
       <div className="flex flex-1 items-center justify-end gap-2">
         {workspace ? (
           <>
+            <TemplatesButton />
             <ShareButton project={workspace.project} />
             <Button
               variant="ghost"

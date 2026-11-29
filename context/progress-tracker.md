@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- 12 Shape panel (`context/feature-specs/12-shape-panel.md`): floating pill toolbar at the bottom-center of the canvas with draggable shape buttons (rectangle, diamond, circle, pill, cylinder, hexagon). Drag payload = shape + default size. Canvas wrapper handles `dragover`/`drop`: screen → flow coordinates via React Flow, then adds a `canvasNode` (empty label, default color, dragged shape, ID = `shape-timestamp-counter`). Basic `canvasNode` renderer: bordered rectangle with a centered label for every shape (shape-specific visuals later).
+- 18 Starter templates + Templates button: done (see Completed). Next: manual browser check of 11–18 once `LIVEBLOCKS_SECRET_KEY` is set.
 
 ## Completed
 
@@ -115,10 +115,63 @@ change.
   - `canvas-flow.tsx`: the dropped node is centered on the cursor; drops onto the shape panel (`data-shape-panel`) are ignored; `fitViewOptions={{ maxZoom: 1 }}`.
   - Verified: `tsc --noEmit`, eslint, `npm run build` clean. Not yet checked by hand in the browser.
 
+- 13 Node shape (`context/feature-specs/13-node-shape.md`):
+  - [x] `components/canvas/node-shape.tsx` — `NodeShapeView` (shared by the canvas node and the drag preview). Rectangle (`rounded-lg`), pill and circle (`rounded-full`) are CSS boxes with palette fill and a 1.5px border. Diamond, hexagon, and cylinder are SVG drawn in a 100×100 `viewBox` with `preserveAspectRatio="none"` and `vector-effect: non-scaling-stroke`, so they stretch to any node size while the outline stays 1.5px. Border is `--border-subtle` at rest, `--color-brand` when selected. Per-shape label padding kept from the shape fix.
+  - [x] `components/canvas/canvas-node.tsx` — now just reads `data.shape` / `data.color` (synced via Liveblocks) and the node size, and renders `NodeShapeView` with the label. Replaces the earlier all-SVG renderer.
+  - [x] `components/canvas/shape-panel.tsx` — renders one off-screen ghost per shape (default color, `DEFAULT_NODE_SIZES`, 70% opacity). On `dragstart`, `dataTransfer.setDragImage(ghost, w/2, h/2)` makes it the browser drag image, centered on the cursor like the drop. The browser keeps it attached to the cursor and removes it on drop or cancel. Payload and drop handling unchanged. The preview is at default size in screen px, so it doesn't follow canvas zoom.
+  - [x] Verified: `tsc --noEmit`, eslint, `npm run build` clean. Shape rendering and the drag ghost still need a manual browser check (needs `LIVEBLOCKS_SECRET_KEY`).
+
+- [x] **Node connections** (user request, no spec):
+  - `canvas-node.tsx` — four React Flow `Handle`s (top/right/bottom/left, `id` = side), all `type="source"`; `ConnectionMode.Loose` lets any handle connect to any other. White dots with a `--bg-base` ring, hidden until the node is hovered or selected (they stay in the DOM so edges keep their anchors).
+  - `canvas-flow.tsx` — `isValidConnection` rejects self-loops. Edges are created by Liveblocks' `onConnect` (React Flow `addEdge`, so default bezier edge type with `sourceHandle`/`targetHandle` set) and sync through Storage.
+  - Verified: `tsc --noEmit`, eslint, `npm run build` clean. Not yet checked in the browser.
+
+- 14 Node editing (`context/feature-specs/14-node-editing.md`):
+  - [x] `types/canvas.ts` — `MIN_NODE_SIZE` (60×40, all shapes).
+  - [x] `components/canvas/canvas-node.tsx` — React Flow `NodeResizer`, visible only when selected, `minWidth`/`minHeight` from `MIN_NODE_SIZE`; faint brand outline and small dark handles with a brand border. Resizing emits `dimensions` changes (plus `position` when dragging a top/left handle) through `onNodesChange`, which `useLiveblocksFlow` writes to Storage (`width`/`height`), so the shape re-renders at the new size for everyone.
+  - [x] `components/canvas/node-label.tsx` — `NodeLabel` fills the shape's label area (so double-clicking anywhere in the center opens editing). The text and a textarea share one grid cell; while editing, the text stays as an invisible sizer, so nothing shifts. Empty label shows faint `Add label` in the same spot (at rest and as the textarea placeholder). Every keystroke calls `useReactFlow().updateNodeData(id, { label })` → `replace` change → Liveblocks. Blur or `Escape` closes. The textarea has `nodrag nopan nowheel`; double-click propagation is stopped. Caret goes to the end on open.
+  - [x] No changes to `node-shape.tsx`, the shape panel, the drag preview, or node creation.
+  - [x] Verified: `tsc --noEmit`, eslint, `npm run build` clean. Resize and label editing still need a manual browser check (needs `LIVEBLOCKS_SECRET_KEY`).
+
+- 15 Node color toolbar (`context/feature-specs/15-nodes-color-toolbar.md`):
+  - [x] Palette: reuses `NODE_COLORS` in `types/canvas.ts` (already matches `ui-context.md`; not in `globals.css`). Data model unchanged: `data.color` stores the fill, and the text color is always its pair via `getNodeColor`, so one write updates both.
+  - [x] `components/canvas/node-color-toolbar.tsx` — React Flow `NodeToolbar` (`isVisible` = selected, `Position.Top`, 12px offset, so it sits above the node without overlapping). `rounded-full` `bg-elevated` pill with one round swatch per pair (fill with a dot of the text color). Active swatch: 2px ring in the pair's text color with an offset gap. Hover/focus: 1px ring + 6px glow in the text color (tight, via a `--swatch-text` CSS variable). `nodrag nopan nowheel` and stopped `pointerdown`/`dblclick` keep the toolbar from dragging nodes or panning/zooming.
+  - [x] `components/canvas/canvas-node.tsx` — renders the toolbar; a swatch calls `updateNodeData(id, { color: fill })` → `onNodesChange` → Liveblocks Storage. No server calls. Node UI updates right away and syncs to everyone in the room.
+  - [x] No changes to drag/drop, selection logic, shape rendering, or node creation.
+  - [x] Verified: `tsc --noEmit`, eslint, `npm run build` clean (after deleting iCloud `* 2.ts` duplicates in `.next/dev/types` again). The toolbar still needs a manual browser check (needs `LIVEBLOCKS_SECRET_KEY`).
+
+- 16 Edge behavior (`context/feature-specs/16-edge-behavior.md`):
+  - [x] Handles (`canvas-node.tsx`): the four existing side handles (all `source`, `ConnectionMode.Loose`, so any handle connects to any other) are now smaller (`size-2.5`) white dots with a dark `--bg-base` border, and only fade in on node hover. They no longer stay visible while the node is selected.
+  - [x] `types/canvas.ts` — `CanvasEdgeData { label?: string }` (replaces the empty edge data); `EDGE_COLOR = "#f8fafc"` (`ui-context.md`).
+  - [x] `canvas-flow.tsx` — `edgeTypes = { canvasEdge }`; `defaultEdgeOptions` = `type: canvasEdge`, `MarkerType.ArrowClosed` end marker in `EDGE_COLOR`, stroke `EDGE_COLOR` at 1.5px with round caps/joins. React Flow merges these into the connection before calling `onConnect`, and Liveblocks' `onConnect` keeps them in `addEdge`, so they are stored on the edge in Storage. `connectionLineType` is `SmoothStep` so the drag preview matches the final edge. Edges created before this change have no `type` and still render as default bezier edges.
+  - [x] `components/canvas/canvas-edge.tsx` — `getSmoothStepPath` (right angles, 8px corner radius) → `BaseEdge` with `interactionWidth` 24 (invisible wider hit path; visible stroke unchanged). Path at 50% opacity at rest, 100% on hover (`group-hover` on a wrapping `<g>`) or when selected; the arrowhead follows the opacity.
+  - [x] Label: double-clicking the edge or its label opens editing. `EdgeLabelRenderer` positions it at the `labelX`/`labelY` returned by `getSmoothStepPath` (no manual midpoint math). `components/canvas/edge-label.tsx` — `bg-elevated` pill; the input sits over an invisible copy of the text in one grid cell, so it grows with the text. Each keystroke → `updateEdgeData(id, { label })` → `replace` change → Liveblocks. Blur, `Enter`, or `Escape` closes. Empty label renders nothing at rest.
+  - [x] The edge's `<g>` has `nopan` so double-clicking it doesn't zoom the canvas (React Flow's zoom filter skips `nopan` targets). Side effect: dragging from an edge doesn't pan the canvas.
+  - [x] Verified: `tsc --noEmit`, eslint, `npm run build` clean. Edge rendering, hover, and label editing still need a manual browser check (needs `LIVEBLOCKS_SECRET_KEY`).
+
+- 17 Canvas ergonomics (`context/feature-specs/17-canvas-ergonomic.md`):
+  - [x] `components/canvas/canvas-controls.tsx` — `role="toolbar"` pill (same styling as the shape panel) at `bottom-6 left-6`, `z-20` so it stacks above the shape panel (`z-10`). Group 1: zoom out (`Minus`), fit view (`Maximize`), zoom in (`Plus`), wired to `useReactFlow()` with a 200ms animation (`ZOOM_DURATION_MS`); fit view keeps `maxZoom: 1` like the initial fit. Thin `w-px` divider. Group 2: undo/redo via Liveblocks `useUndo`/`useRedo`, disabled (40% opacity, no pointer events) when `useCanUndo`/`useCanRedo` is false.
+  - [x] `hooks/use-keyboard-shortcuts.ts` — `useKeyboardShortcuts({ reactFlow, onUndo, onRedo })` adds a `keydown` listener on `window`: `+`/`=` zoom in, `-` zoom out, Cmd/Ctrl+Z undo, Cmd/Ctrl+Shift+Z and Cmd/Ctrl+Y redo. Ignored when the target is (inside) an input, textarea, select, or contenteditable, so node/edge label editing keeps native text undo.
+  - [x] `canvas-flow.tsx` — calls the hook with `useReactFlow()` and Liveblocks `useUndo`/`useRedo`, and renders `<CanvasControls />`. Shape panel, node/edge rendering, and the Liveblocks setup unchanged.
+  - [x] Verified: `tsc --noEmit`, eslint, `npm run build` clean. The control bar and shortcuts still need a manual browser check (needs `LIVEBLOCKS_SECRET_KEY`).
+
+- 18 Starter templates (`context/feature-specs/18-starter-template.md`):
+  - [x] `lib/canvas-edge.ts` — `DEFAULT_EDGE_OPTIONS` (custom edge type, `EDGE_COLOR` stroke, closed arrowhead) moved out of `canvas-flow.tsx`, which now imports it. Template edges spread it, so imported edges look like hand-drawn ones (these props are stored per edge, not applied at render).
+  - [x] `components/editor/starter-templates.ts` — `CanvasTemplate` interface (`id`, `name`, `description`, `nodes: CanvasNode[]`, `edges: CanvasEdge[]`) and `CANVAS_TEMPLATES`: Microservices (8 nodes), CI/CD Pipeline (8, with a diamond gate), Event-Driven System (7, hexagon event bus). Helpers: `node(id, shape, label, colorName, x, y)` uses `DEFAULT_NODE_SIZES` and named `NODE_COLORS` fills; `edge(source, target, { label, from, to })` sets `sourceHandle`/`targetHandle` to node sides (default right → left). Without explicit handles React Flow would attach both ends to the first handle (top). Node/edge IDs are fixed and readable; whoever implements import must regenerate them to avoid collisions.
+  - [x] `components/editor/template-preview.tsx` — `TemplatePreview`: SVG with a fixed 320×180 viewBox (scales to card width). Bounds come from node positions + sizes and are fitted with 16px padding, centered. Edges are straight lines between node centers (40% `EDGE_COLOR`), drawn under the nodes. Nodes use their shape (same outlines as `NodeShapeView`) with palette fill and the paired text color as stroke. No React Flow instance.
+  - [x] `components/editor/starter-templates-modal.tsx` — `StarterTemplatesModal({ open, onOpenChange, onImport })` built on `EditorDialog` (new optional `className` prop, used here for `sm:max-w-3xl`). Scrollable (`ScrollArea`, viewport capped at 60vh) 1/2-column grid of `rounded-2xl` cards: preview, name, description, `Import` button → `onImport(template)` then close.
+  - [x] Verified: `tsc --noEmit`, eslint, `npm run build` clean.
+
+- [x] **Templates button** (user request, no spec):
+  - `components/editor/templates-button.tsx` — navbar `Templates` button (`outline`, `sm`, `LayoutTemplate` icon) directly left of `Share`, workspace only. Opens `StarterTemplatesModal`. Disabled until the canvas has loaded.
+  - The navbar is outside the Liveblocks room (`CanvasRoom` only wraps the canvas), so `components/editor/template-import-provider.tsx` (inside `EditorShell`) bridges them: the canvas registers an importer, and the button calls `importTemplate`. `canImport` is true only while an importer is registered.
+  - `hooks/use-template-importer.ts` (called in `canvas-flow.tsx`) — import **appends**: nothing on the canvas is replaced. `lib/canvas-template.ts`: `getImportOrigin` puts the template 160px right of the existing diagram's bounds (top-aligned), or at the origin on an empty canvas. `instantiateTemplate` gives nodes fresh `generateNodeId` IDs and edges fresh `generateEdgeId` IDs (new in `lib/canvas-edge.ts`), remaps edge endpoints, and shifts positions. Nodes then edges go through `onNodesChange`/`onEdgesChange` `add` changes (→ Liveblocks Storage) inside `useHistory().pause()/resume()`, so one undo removes the whole import. Afterwards the view fits the imported nodes (`maxZoom: 1`, 300ms; runs two animation frames later so the nodes are rendered).
+  - Verified: `tsc --noEmit`, eslint, `npm run build` clean. A script check on all three templates confirmed unique IDs across two imports, edges remapped to the new nodes, and the second import placed to the right of the first with no overlap. The button, modal, and live import still need a manual browser check (needs `LIVEBLOCKS_SECRET_KEY`).
+
 ## Next Up
 
-- Add `LIVEBLOCKS_SECRET_KEY` to `.env.local` (and deployed envs), then manually verify the 07–12 flows in the browser (two signed-in sessions in the same room should see the same canvas; dropped shapes should appear for both).
-- Node handles/connections, label editing, custom `canvasEdge` rendering, live cursors, persistence.
+- Add `LIVEBLOCKS_SECRET_KEY` to `.env.local` (and deployed envs), then manually verify the 07–17 flows in the browser (two signed-in sessions in the same room should see the same canvas; dropped shapes should appear for both).
+- Live cursors, persistence.
 
 ## Open Questions
 

@@ -1,153 +1,104 @@
 "use client";
 
-import type { CSSProperties } from "react";
-import type { NodeProps } from "@xyflow/react";
+import { useCallback } from "react";
+import {
+  Handle,
+  NodeResizer,
+  Position,
+  useReactFlow,
+  type NodeProps,
+} from "@xyflow/react";
 
+import { NodeColorToolbar } from "@/components/canvas/node-color-toolbar";
+import { NodeLabel } from "@/components/canvas/node-label";
+import { NodeShapeView } from "@/components/canvas/node-shape";
 import { getNodeColor } from "@/lib/canvas-node";
 import {
   DEFAULT_NODE_SIZES,
+  MIN_NODE_SIZE,
+  type CanvasEdge,
   type CanvasNode as CanvasNodeType,
-  type NodeShape,
+  type NodeColor,
 } from "@/types/canvas";
 
-/** Stroke width of the shape outline, in px. */
-const STROKE_WIDTH = 1.5;
-/** Inset so the stroke isn't clipped by the SVG viewport. */
-const INSET = STROKE_WIDTH / 2;
-
 /**
- * Padding (as % of node size) that keeps the label inside the visible
- * area of shapes that don't fill their bounding box.
+ * One handle per side. They are all `source` handles: the canvas uses
+ * `ConnectionMode.Loose`, so any handle can connect to any other handle.
+ * The side midpoints sit on every shape's outline (diamond and hexagon
+ * vertices included).
  */
-const LABEL_INSETS: Record<NodeShape, CSSProperties> = {
-  rectangle: { padding: "0 12px" },
-  diamond: { padding: "25%" },
-  circle: { padding: "15%" },
-  pill: { padding: "0 24px" },
-  cylinder: { padding: "22% 12px 8%" },
-  hexagon: { padding: "0 22%" },
-};
-
-interface ShapeProps {
-  shape: NodeShape;
-  width: number;
-  height: number;
-  fill: string;
-  stroke: string;
-}
-
-/** SVG outline for a node shape, sized to the node's exact pixel box. */
-function ShapeOutline({ shape, width: w, height: h, fill, stroke }: ShapeProps) {
-  const i = INSET;
-  const paint = {
-    fill,
-    stroke,
-    strokeWidth: STROKE_WIDTH,
-    strokeLinejoin: "round" as const,
-  };
-
-  switch (shape) {
-    case "rectangle":
-      return (
-        <rect x={i} y={i} width={w - 2 * i} height={h - 2 * i} rx={8} {...paint} />
-      );
-    case "diamond":
-      return (
-        <polygon
-          points={`${w / 2},${i} ${w - i},${h / 2} ${w / 2},${h - i} ${i},${h / 2}`}
-          {...paint}
-        />
-      );
-    case "circle":
-      return (
-        <ellipse cx={w / 2} cy={h / 2} rx={w / 2 - i} ry={h / 2 - i} {...paint} />
-      );
-    case "pill":
-      return (
-        <rect
-          x={i}
-          y={i}
-          width={w - 2 * i}
-          height={h - 2 * i}
-          rx={(Math.min(w, h) - 2 * i) / 2}
-          {...paint}
-        />
-      );
-    case "cylinder": {
-      const rx = w / 2 - i;
-      const ry = Math.min(h * 0.12, rx);
-      const top = i + ry;
-      const bottom = h - i - ry;
-      return (
-        <>
-          {/* Body: left side, front-bottom arc, right side, back-top arc. */}
-          <path
-            d={`M ${i},${top} L ${i},${bottom} A ${rx},${ry} 0 0 0 ${w - i},${bottom} L ${w - i},${top} A ${rx},${ry} 0 0 0 ${i},${top} Z`}
-            {...paint}
-          />
-          {/* Front rim of the top face. */}
-          <path
-            d={`M ${i},${top} A ${rx},${ry} 0 0 0 ${w - i},${top}`}
-            {...paint}
-            fill="none"
-          />
-        </>
-      );
-    }
-    case "hexagon": {
-      const q = Math.min(w * 0.22, h / 2);
-      return (
-        <polygon
-          points={`${q},${i} ${w - q},${i} ${w - i},${h / 2} ${w - q},${h - i} ${q},${h - i} ${i},${h / 2}`}
-          {...paint}
-        />
-      );
-    }
-  }
-}
+const HANDLE_POSITIONS = [
+  Position.Top,
+  Position.Right,
+  Position.Bottom,
+  Position.Left,
+] as const;
 
 /**
- * Renderer for `canvasNode`: draws the node's shape as an SVG outline sized
- * to the node, with the label centered inside the shape's visible area.
+ * Renderer for `canvasNode`: draws the node's shape (from synced
+ * `data.shape`) at the node's size, with the editable label centered inside
+ * it, resize handles and a color toolbar when selected, and connection
+ * handles that fade in when the node is hovered.
+ *
+ * Resizing and label edits go through React Flow's `onNodesChange`
+ * (`dimensions` / `replace` changes), which `useLiveblocksFlow` writes to
+ * Storage, so they sync like every other node update.
  */
 export function CanvasNode({
+  id,
   data,
   selected,
   width,
   height,
 }: NodeProps<CanvasNodeType>) {
+  const { updateNodeData } = useReactFlow<CanvasNodeType, CanvasEdge>();
   const color = getNodeColor(data.color);
   const fallback = DEFAULT_NODE_SIZES[data.shape] ?? DEFAULT_NODE_SIZES.rectangle;
-  const w = width ?? fallback.width;
-  const h = height ?? fallback.height;
+
+  const handleLabelChange = useCallback(
+    (label: string) => updateNodeData(id, { label }),
+    [id, updateNodeData],
+  );
+
+  // Only the fill is stored; the text color is its pair from `NODE_COLORS`.
+  const handleColorSelect = useCallback(
+    (next: NodeColor) => updateNodeData(id, { color: next.fill }),
+    [id, updateNodeData],
+  );
 
   return (
-    <div
-      data-shape={data.shape}
-      className="relative text-sm"
-      style={{ width: w, height: h, color: color.text }}
-    >
-      <svg
-        width={w}
-        height={h}
-        viewBox={`0 0 ${w} ${h}`}
-        className="absolute inset-0 overflow-visible"
-        aria-hidden
+    <div className="group">
+      <NodeColorToolbar
+        isVisible={selected}
+        activeFill={color.fill}
+        onSelect={handleColorSelect}
+      />
+      <NodeResizer
+        isVisible={selected}
+        minWidth={MIN_NODE_SIZE.width}
+        minHeight={MIN_NODE_SIZE.height}
+        lineClassName="!border-brand/40"
+        handleClassName="!size-2 !rounded-sm !border !border-brand !bg-base"
+      />
+      <NodeShapeView
+        shape={data.shape}
+        width={width ?? fallback.width}
+        height={height ?? fallback.height}
+        fill={color.fill}
+        textColor={color.text}
+        selected={selected}
       >
-        <ShapeOutline
-          shape={data.shape}
-          width={w}
-          height={h}
-          fill={color.fill}
-          stroke={selected ? "var(--color-brand)" : "var(--border-subtle)"}
+        <NodeLabel label={data.label} onChange={handleLabelChange} />
+      </NodeShapeView>
+      {HANDLE_POSITIONS.map((position) => (
+        <Handle
+          key={position}
+          id={position}
+          type="source"
+          position={position}
+          className="!size-2.5 !border-2 !border-base !bg-white opacity-0 transition-opacity duration-150 group-hover:opacity-100"
         />
-      </svg>
-      <div
-        className="absolute inset-0 flex items-center justify-center text-center"
-        style={LABEL_INSETS[data.shape]}
-      >
-        <span className="line-clamp-3 break-words">{data.label}</span>
-      </div>
+      ))}
     </div>
   );
 }

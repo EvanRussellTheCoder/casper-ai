@@ -50,6 +50,9 @@ export const DEFAULT_NODE_SIZES: Record<NodeShape, NodeSize> = {
   hexagon: { width: 150, height: 100 },
 };
 
+/** Smallest size a node can be resized to, for every shape. */
+export const MIN_NODE_SIZE: NodeSize = { width: 60, height: 40 };
+
 /** React Flow `type` keys for the app's custom node and edge. */
 export const CANVAS_NODE_TYPE = "canvasNode";
 export const CANVAS_EDGE_TYPE = "canvasEdge";
@@ -64,4 +67,13 @@ export type CanvasNodeData = {
 
 export type CanvasNode = Node<CanvasNodeData, typeof CANVAS_NODE_TYPE>;
 
-export type CanvasEdge = Edge<Record<string, never>, typeof CANVAS_EDGE_TYPE>;
+/** Data stored on every canvas edge (synced through Liveblocks Storage). */
+export type CanvasEdgeData = {
+  /** Inline label shown at the edge's midpoint; empty or missing = none. */
+  label?: string;
+};
+
+export type CanvasEdge = Edge<CanvasEdgeData, typeof CANVAS_EDGE_TYPE>;
+
+/** Default edge stroke color (`context/ui-context.md`). */
+export const EDGE_COLOR = "#f8fafc";

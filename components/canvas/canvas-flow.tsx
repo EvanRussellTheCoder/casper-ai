@@ -1,33 +1,53 @@
 "use client";
 
 import { useCallback, type DragEvent } from "react";
+import { useRedo, useUndo } from "@liveblocks/react/suspense";
 import { useLiveblocksFlow } from "@liveblocks/react-flow";
 import {
   Background,
   BackgroundVariant,
+  ConnectionLineType,
   ConnectionMode,
   MiniMap,
   ReactFlow,
   useReactFlow,
+  type DefaultEdgeOptions,
+  type EdgeTypes,
+  type IsValidConnection,
   type NodeTypes,
 } from "@xyflow/react";
 
+import { CanvasControls } from "@/components/canvas/canvas-controls";
+import { CanvasEdge as CanvasEdgeView } from "@/components/canvas/canvas-edge";
 import { CanvasNode } from "@/components/canvas/canvas-node";
 import { SHAPE_PANEL_ATTR, ShapePanel } from "@/components/canvas/shape-panel";
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
+import { useTemplateImporter } from "@/hooks/use-template-importer";
+import { DEFAULT_EDGE_OPTIONS } from "@/lib/canvas-edge";
 import { createCanvasNode } from "@/lib/canvas-node";
 import { parseShapeDragPayload, SHAPE_DRAG_MIME } from "@/lib/shape-drag";
 import {
+  CANVAS_EDGE_TYPE,
   CANVAS_NODE_TYPE,
   type CanvasEdge,
   type CanvasNode as CanvasNodeType,
 } from "@/types/canvas";
 
 const nodeTypes: NodeTypes = { [CANVAS_NODE_TYPE]: CanvasNode };
+const edgeTypes: EdgeTypes = { [CANVAS_EDGE_TYPE]: CanvasEdgeView };
+
+/** Merged into every new connection before `onConnect` (see `lib/canvas-edge.ts`). */
+const defaultEdgeOptions: DefaultEdgeOptions = DEFAULT_EDGE_OPTIONS;
+
+/** Edges must join two different nodes (no self-loops). */
+const isValidConnection: IsValidConnection<CanvasEdge> = (connection) =>
+  connection.source !== connection.target;
 
 /**
  * React Flow canvas whose nodes and edges live in Liveblocks Storage.
  * Suspends until Storage is loaded; the room starts with no nodes or edges.
- * Shapes dragged from the shape panel are dropped in as new nodes.
+ * Shapes dragged from the shape panel are dropped in as new nodes, and
+ * starter templates are imported through the navbar Templates button.
  * Must render inside a `ReactFlowProvider`.
  */
 export function CanvasFlow() {
@@ -37,7 +57,12 @@ export function CanvasFlow() {
       nodes: { initial: [] },
       edges: { initial: [] },
     });
-  const { screenToFlowPosition } = useReactFlow();
+  const reactFlow = useReactFlow<CanvasNodeType, CanvasEdge>();
+  const { screenToFlowPosition } = reactFlow;
+  const undo = useUndo();
+  const redo = useRedo();
+  useKeyboardShortcuts({ reactFlow, onUndo: undo, onRedo: redo });
+  useTemplateImporter({ reactFlow, onNodesChange, onEdgesChange });
 
   const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
     if (!event.dataTransfer.types.includes(SHAPE_DRAG_MIME)) return;
@@ -85,9 +110,13 @@ export function CanvasFlow() {
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        defaultEdgeOptions={defaultEdgeOptions}
+        connectionLineType={ConnectionLineType.SmoothStep}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        isValidConnection={isValidConnection}
         onDelete={onDelete}
         connectionMode={ConnectionMode.Loose}
         fitView
@@ -110,6 +139,7 @@ export function CanvasFlow() {
         />
       </ReactFlow>
       <ShapePanel />
+      <CanvasControls />
     </div>
   );
 }
