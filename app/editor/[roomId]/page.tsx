@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
 import { AccessDenied } from "@/components/editor/access-denied";
-import { CanvasPlaceholder } from "@/components/editor/canvas-placeholder";
+import { CanvasRoom } from "@/components/canvas/canvas-room";
 import { EditorShell } from "@/components/editor/editor-shell";
 import { SidebarProjectLists } from "@/components/editor/sidebar-projects";
 import { getCurrentIdentity, getProjectAccess } from "@/lib/project-access";
@@ -26,7 +26,7 @@ async function Workspace({ params }: WorkspaceProps) {
 
   return (
     <EditorShell project={project} projectLists={<SidebarProjectLists />}>
-      <CanvasPlaceholder />
+      <CanvasRoom roomId={project.id} />
     </EditorShell>
   );
 }

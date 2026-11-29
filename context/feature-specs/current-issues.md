@@ -1,11 +1,21 @@
-## Resolved
+Review the editor canvas implementation and fix the visual issues. Dragging and dropping items works, but the items being dropped don't look like the shapes being dropped in. Check `/context/screenshots/diamondnotdiamond.png` for the current broken state.
 
-### pg SSL mode security warning (2026-11-28)
+Read the current canvas component code in `components/editor`
 
-**Symptom:** running on localhost:3000, `pg` logged: "SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'…"
+Issues to look for and document:
 
-**Cause:** `DATABASE_URL` ended in `?sslmode=require`. `pg` v8 silently treats `require` as `verify-full`. In `pg` v9, `require` will switch to the weaker libpq meaning (encrypt, but don't verify the certificate), so `pg` warns that the setting is ambiguous.
+CANVAS VISUAL ISSUES:
+Canvas nodes from the node panel are dragging the wrong shape onto the canvas. Investigate and fix the full drag-and-drop pipeline:
+  - Confirm that draggable nodes in the node panel have the correct shape 
+  - Confirm that the canvas has the correct shape 
+  - Ensure the drop handler reads the node type from dataTransfer, calculates the correct canvas coordinates accounting for pan offset and zoom scale, and creates a new node at the dropped position
+  - Check that no parent element is intercepting or blocking the drag events before they reach the canvas
 
-**Fix:** set `sslmode=verify-full` in `.env` and `.env.local`. Behavior is unchanged (strict certificate and hostname checks) and won't change on a `pg` upgrade. No code changes.
+After documenting all issues, fix all of the above so that:
 
-**Deploy note:** env files aren't committed. Use `sslmode=verify-full` in every deployed `DATABASE_URL` too.
+1. When we select a square, we are able to drag a node and drop a square onto the canvas
+2. When we select a diamond, we are able to drag a node and drop a diamond onto the canvas
+3. When we select a circle, we are able to drag a node and drop a circle onto the canvas
+4. When we select a pill, we are able to drag a node and drop a pill onto the canvas
+5. When we select a cylinder, we are able to drag a node and drop a cylinder onto the canvas
+6. When we select a hexagon, we are able to drag a node and drop a hexagon onto the canvas
