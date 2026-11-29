@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { readErrorMessage } from "@/lib/api-error";
 import { buildRoomId, generateRoomSuffix } from "@/lib/room-id";
 import type { Project } from "@/types/project";
 
@@ -34,24 +35,6 @@ export interface ProjectActionsController {
   submitCreate: () => Promise<void>;
   submitRename: () => Promise<void>;
   submitDelete: () => Promise<void>;
-}
-
-/** Reads `{ error }` from a failed API response, with a fallback message. */
-async function readErrorMessage(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (
-      typeof body === "object" &&
-      body !== null &&
-      "error" in body &&
-      typeof body.error === "string"
-    ) {
-      return body.error;
-    }
-  } catch {
-    // Non-JSON body; use the fallback below.
-  }
-  return `Request failed (${response.status})`;
 }
 
 /** Sends a JSON request and throws with the API's error message on failure. */
@@ -144,8 +127,8 @@ export function useProjectActions(): ProjectActionsController {
       () => requestJson("/api/projects", "POST", { id, name: name.trim() }),
       () => {
         router.push(workspacePath(id));
-        // The sidebar lives in the shared layout, which navigation alone
-        // does not re-render.
+        // Make sure the sidebar lists are refetched rather than served from
+        // the client router cache.
         router.refresh();
       },
     );

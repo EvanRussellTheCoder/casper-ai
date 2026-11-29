@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- 07 Wire editor home (`context/feature-specs/07-wire-editor-home.md`): server-fetch owned + shared projects for the sidebar; `hooks/use-project-actions.ts` drives create (room ID = slug + short suffix, used as the project ID) / rename / delete against the project API; create navigates to the workspace, delete redirects to `/editor` when deleting the active workspace, otherwise refresh.
+- 09 Share dialog (`context/feature-specs/09-shared-dialog.md`): navbar `Share` opens a dialog. Owners invite by email, remove collaborators, and copy the project link (`Copied!` feedback); collaborators see the list read-only. Collaborator API (list / invite / remove) with server-side ownership checks for invite and remove; names and avatars come from the Clerk Backend API (email-only fallback). No local user table.
 
 ## Completed
 
@@ -67,20 +67,39 @@ change.
   - [x] `app/editor/[projectId]/page.tsx` — minimal placeholder workspace (name + ID) so create has somewhere to go; `404` unless owner or collaborator. Canvas not built.
   - [x] Verified: `npm run build`, `tsc --noEmit`, eslint clean; room ID and create-input parsing checked against sample inputs. Create/rename/delete with a real signed-in session still need a manual browser check.
 
+- 08 Editor workspace shell (`context/feature-specs/08-editor-workspace-shell.md`):
+  - [x] Route renamed `app/editor/[projectId]` → `app/editor/[roomId]` (same URLs; room ID = project ID). Server component page; the access check runs inside `<Suspense>` (required by Cache Components).
+  - [x] `lib/project-access.ts` — `getCurrentIdentity()` → `{ userId, primaryEmail }` (lowercased) or `null`; `getProjectAccess(projectId, identity)` → `Project` (with `role`) for the owner or a collaborator matched by primary email (`projectId_email` unique lookup), else `null`. `checkProjectOwnership` unchanged. `getAccessibleProject` removed from `lib/projects.ts`.
+  - [x] Signed out → `redirect("/sign-in")` (the proxy also intercepts first). Missing project and no access both render `components/editor/access-denied.tsx` (centered, lock icon, short message, `Back to projects` link to `/editor`), so project IDs can't be probed.
+  - [x] `app/editor/layout.tsx` removed: a layout can't read the child `[roomId]` param, so each page now renders `EditorShell` itself (`app/editor/page.tsx` → home; workspace page → `project` set). `SidebarProjectLists` (`components/editor/sidebar-projects.tsx`) wraps the server-fetched lists in `<Suspense>` for both. Side effect: navigating between home and a workspace remounts the shell (sidebar closes).
+  - [x] `EditorShell` optional `project` prop switches on workspace mode: `EditorNavbar` shows the project name (center) plus `Share` (placeholder, no action) and an AI sidebar toggle (`Sparkles`); `components/editor/ai-sidebar.tsx` placeholder on the right (`w-80`, collapses to `w-0`, closed by default). `components/editor/canvas-placeholder.tsx` fills the remaining space (`bg-base`, centered message).
+  - [x] Current room highlighted in the sidebar (`bg-accent-dim` row, `text-brand` name) in `project-list-item.tsx`.
+  - [x] Verified: `npm run build` (`/editor/[roomId]` partial prerender), `tsc --noEmit`, eslint clean; signed-out `GET /editor/some-room` → `307` to `/sign-in`. Owner/collaborator/denied rendering with real sessions still needs a manual browser check.
+
+- 09 Share dialog (`context/feature-specs/09-shared-dialog.md`):
+  - [x] API `app/api/projects/[projectId]/collaborators/route.ts` — `GET` (owner or collaborator via `getProjectAccess`; otherwise `404`) → `{ collaborators }`, oldest first; `POST { email }` (owner only via `checkProjectOwnership`: `404`/`403`) → `201 { collaborator }`. Email is trimmed + lowercased and validated (`lib/collaborator-input.ts`, `400`); inviting your own primary email → `400`; duplicate → `409`.
+  - [x] API `app/api/projects/[projectId]/collaborators/[collaboratorId]/route.ts` — `DELETE` (owner only) → `{ collaborator }`; the delete is scoped to the project, so an ID from another project → `404`.
+  - [x] `lib/collaborators.ts` — `listCollaborators` / `enrichCollaborators`: Clerk `users.getUserListWithoutCount({ emailAddress })` in batches of 100. Clerk's email filter can match partially, so only exact (lowercased) email matches are used. Name = `fullName ?? username`; avatar = Clerk `imageUrl`. No match or a failed Clerk call → email only (`name`/`imageUrl` `null`; failures logged). `Collaborator` type in `types/collaborator.ts`.
+  - [x] UI: `components/editor/share-button.tsx` (navbar, workspace only) owns the dialog's open state and `hooks/use-collaborators.ts` (load on open, invite, remove; stale loads ignored). `components/editor/share-dialog.tsx`: owner view = invite form + list with remove buttons + `Copy link` (copies `{origin}/editor/{id}`, shows `Copied!` for 2s); collaborator view = read-only list. `components/editor/collaborator-avatar.tsx` uses `next/image` (Clerk avatar) or an initial letter.
+  - [x] `readErrorMessage` moved to `lib/api-error.ts` (shared by both hooks). `next.config.ts` allows `https://img.clerk.com/**` in `images.remotePatterns`.
+  - [x] Verified: `npm run build`, `tsc --noEmit`, eslint clean; signed-out `GET`/`POST`/`DELETE` on the collaborator routes → `401`; email parser checked against sample inputs. Owner invite/remove, collaborator read-only view, and Clerk names/avatars still need a manual browser check with real sessions.
+
 ## Next Up
 
-- Manually verify the 07 flows in the browser, then build the workspace canvas (Liveblocks room = project ID).
+- Manually verify the 07, 08 and 09 flows in the browser, then build the workspace canvas (Liveblocks room = project ID).
 
 ## Open Questions
 
-- Collaborator emails are matched as stored, against the user's lowercased Clerk emails. The invite flow (not built yet) should store emails lowercased.
+- Collaborator access (workspace + Shared sidebar list) now matches only the user's primary Clerk email, lowercased, per spec 08 (07 matched any of the user's emails). The invite API (09) stores emails trimmed and lowercased.
+- Invites add a database row only; no email is sent to the invitee (spec 09 doesn't call for it). The owner isn't listed in the share dialog, which shows collaborators only.
 
 ## Architecture Decisions
 
 - Route protection lives in `proxy.ts` as a `clerkMiddleware` callback that checks the auth env-var paths directly, not `createRouteMatcher`, because `createRouteMatcher` is deprecated in `@clerk/nextjs` 7. When API routes and Server Functions are added, they still call `auth()` / `auth.protect()` themselves (invariant 3: auth is enforced at every mutation boundary).
 - `/api/*` routes skip the proxy's `auth.protect()`, so each handler must call `auth()` and return `401` itself. Any new API route has to do this, or it will be publicly reachable.
-- API response shapes: success is `{ project }` / `{ projects }`; errors are `{ error: string }` with the matching status (400/401/403/404/409).
-- Project ID = Liveblocks room ID: the client generates `slug-suffix` and sends it as `id` on create. Workspaces live at `/editor/[projectId]`.
+- API response shapes: success is `{ project }` / `{ projects }` / `{ collaborator }` / `{ collaborators }`; errors are `{ error: string }` with the matching status (400/401/403/404/409).
+- Project ID = Liveblocks room ID: the client generates `slug-suffix` and sends it as `id` on create. Workspaces live at `/editor/[roomId]`.
+- Editor chrome (`EditorShell`) is rendered by each editor page, not a shared layout, so the workspace page can pass its project to the navbar. Project access for pages goes through `lib/project-access.ts`.
 - Client components rendered by the editor layout must not call `usePathname()`/`useSearchParams()` outside `<Suspense>`: with Cache Components, doing so blocks prerendering of `/editor/[projectId]` and fails the build. `useProjectActions` reads `window.location.pathname` at submit time instead.
 - `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up` were added to `.env.local` (they were missing; the spec assumes they exist). These are Clerk's standard variable names. They must also be set in every deployed environment.
 
@@ -92,4 +111,5 @@ change.
 - Prisma config lives in `prisma7.config.ts` (loads `.env` via `dotenv/config`); the CLI picks it up automatically. Schema is multi-file: `prisma/schema.prisma` (generator + datasource) plus `prisma/models/*.prisma`.
 - 2026-11-28: `DATABASE_URL` in `.env` and `.env.local` now uses `sslmode=verify-full` (was `require`). `pg` v8 already treated `require` as `verify-full` and printed a SECURITY WARNING on every connect; in `pg` v9, `require` will mean "encrypt but don't verify the certificate". Writing `verify-full` keeps today's behavior and removes the warning. Deployed environments must use the same setting. Verified: a direct `pg` connection to Prisma Postgres succeeds over SSL with no warning.
 - Prisma 7 `migrate dev` does not run `generate`. Run `npx prisma generate` after schema changes. Because `app/generated/prisma` is gitignored, deploys must also run `prisma generate` before `next build`; nothing does this yet.
+- 2026-11-29: iCloud had created untracked `* 2.tsx`/`* 2.md`/`* 2.json` duplicates (each byte-identical to an older commit) that broke `next build` typechecking. They were moved out of the repo. Stale `.next/dev/types` (left by `next dev` after a route rename) also break `next build`; delete that folder if it happens.
 - shadcn style is `base-nova` (Base UI primitives via `@base-ui/react`, not Radix).
