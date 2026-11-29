@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- 09 Share dialog (`context/feature-specs/09-shared-dialog.md`): navbar `Share` opens a dialog. Owners invite by email, remove collaborators, and copy the project link (`Copied!` feedback); collaborators see the list read-only. Collaborator API (list / invite / remove) with server-side ownership checks for invite and remove; names and avatars come from the Clerk Backend API (email-only fallback). No local user table.
+- 12 Shape panel (`context/feature-specs/12-shape-panel.md`): floating pill toolbar at the bottom-center of the canvas with draggable shape buttons (rectangle, diamond, circle, pill, cylinder, hexagon). Drag payload = shape + default size. Canvas wrapper handles `dragover`/`drop`: screen → flow coordinates via React Flow, then adds a `canvasNode` (empty label, default color, dragged shape, ID = `shape-timestamp-counter`). Basic `canvasNode` renderer: bordered rectangle with a centered label for every shape (shape-specific visuals later).
 
 ## Completed
 
@@ -84,9 +84,41 @@ change.
   - [x] `readErrorMessage` moved to `lib/api-error.ts` (shared by both hooks). `next.config.ts` allows `https://img.clerk.com/**` in `images.remotePatterns`.
   - [x] Verified: `npm run build`, `tsc --noEmit`, eslint clean; signed-out `GET`/`POST`/`DELETE` on the collaborator routes → `401`; email parser checked against sample inputs. Owner invite/remove, collaborator read-only view, and Clerk names/avatars still need a manual browser check with real sessions.
 
+- 10 Liveblocks setup (`context/feature-specs/10-liveblocks-setup.md`):
+  - [x] `@liveblocks/node` installed (3.25.2, matching the other `@liveblocks/*` packages).
+  - [x] `liveblocks.config.ts` — Presence `{ cursor: { x, y } | null, isThinking: boolean }`; UserMeta `{ id (Clerk user ID), info: { name, avatar, color } }`. Unused empty keys (Storage, RoomEvent, etc.) were removed because eslint's `no-empty-object-type` rejects `{}`; Liveblocks falls back to its defaults. Add them when needed.
+  - [x] `lib/liveblocks.ts` — `getLiveblocks()` returns one `@liveblocks/node` client cached on `globalThis`, created lazily (so a missing `LIVEBLOCKS_SECRET_KEY` throws on first use, not at build). `server-only`.
+  - [x] `lib/user-color.ts` — `getUserColor(userId)`: FNV-1a hash → one of 7 `USER_COLORS`, the vivid text colors from the canvas node palette in `ui-context.md`.
+  - [x] `app/api/liveblocks-auth/route.ts` — `POST { room }` (the Liveblocks client sends this): `401` signed out; `400` if `room` is missing/blank; `getProjectAccess` (owner or primary-email collaborator) else `403` (missing projects also `403`); `getOrCreateRoom(projectId, { defaultAccesses: [] })` (private room); access-token session with `FULL_ACCESS` on that room only and `userInfo` = name (`fullName ?? username ?? email`), Clerk `imageUrl`, generated color.
+  - [x] Verified: `tsc --noEmit`, eslint, `npm run build` clean; against `next start`, signed-out `POST /api/liveblocks-auth` → `401`; color helper returns the same color for the same ID. Signed-in token issuance and the `403` path need `LIVEBLOCKS_SECRET_KEY` and a real session.
+
+- 11 Base canvas (`context/feature-specs/11-base-canvas.md`):
+  - [x] `react-error-boundary` installed (Liveblocks' recommended error fallback for suspense hooks).
+  - [x] `types/canvas.ts` — `NODE_COLORS` (the 8 fill/text pairs from `ui-context.md`, neutral first) + `DEFAULT_NODE_COLOR`; `NODE_SHAPES` (`rectangle`, `rounded`, `circle`, `diamond`; the spec names no shapes, so this set is a placeholder to revisit with custom node rendering) + `DEFAULT_NODE_SHAPE`; `CANVAS_NODE_TYPE = "canvasNode"`, `CANVAS_EDGE_TYPE = "canvasEdge"`; `CanvasNodeData { label, color (fill hex), shape }`, `CanvasNode`, `CanvasEdge` (no edge data yet).
+  - [x] `components/canvas/canvas-room.tsx` (client) — `LiveblocksProvider` (`authEndpoint="/api/liveblocks-auth"`) → `RoomProvider` (`id` = project ID, `initialPresence { cursor: null, isThinking: false }`; `isThinking` is required by the Presence type) → `ErrorBoundary` (connection error message) → `ClientSideSuspense` ("Loading canvas…"). Imports `@xyflow/react/dist/style.css`.
+  - [x] `components/canvas/canvas-flow.tsx` (client) — `useLiveblocksFlow<CanvasNode, CanvasEdge>({ suspense: true, nodes/edges initial: [] })`; passes nodes, edges, `onNodesChange`, `onEdgesChange`, `onConnect`, `onDelete` to `ReactFlow` with `ConnectionMode.Loose`, `fitView`, `colorMode="dark"`, dot `Background`, and `MiniMap` (theme CSS variables for colors). Storage key is the default `"flow"`.
+  - [x] `app/editor/[roomId]/page.tsx` stays a server component and renders `<CanvasRoom roomId={project.id} />`; `components/editor/canvas-placeholder.tsx` deleted.
+  - [x] Verified: `tsc --noEmit`, eslint, and `npm run build` clean. Live sync between two sessions needs `LIVEBLOCKS_SECRET_KEY` and a manual browser check.
+
+- 12 Shape panel (`context/feature-specs/12-shape-panel.md`):
+  - [x] `types/canvas.ts` — `NODE_SHAPES` is now the spec's set (`rectangle`, `diamond`, `circle`, `pill`, `cylinder`, `hexagon`; replaces the 11 placeholder set, nothing else referenced it). `DEFAULT_NODE_SIZES` per shape: rectangle 160×80, diamond 140×140, circle 100×100, pill 160×60, cylinder 120×100, hexagon 150×100.
+  - [x] `lib/shape-drag.ts` — `SHAPE_DRAG_MIME` (`application/x-casper-shape`), `createShapeDragPayload(shape)` → `{ shape, size }`, `parseShapeDragPayload(raw)` validates the dropped JSON (known shape, positive finite size) and returns `null` otherwise (e.g. text/files dragged in from outside).
+  - [x] `lib/canvas-node.ts` — `generateNodeId(shape)` → `shape-timestamp-counter` (module-level counter); `createCanvasNode(shape, size, position)` → `canvasNode` with empty label, `DEFAULT_NODE_COLOR.fill`, the shape, and `width`/`height` from the payload; `getNodeColor(fill)` → palette pair (default on unknown fill).
+  - [x] `components/canvas/shape-panel.tsx` — `role="toolbar"` pill (`rounded-full`) absolutely positioned bottom-center over the canvas; one draggable lucide icon button per shape sets the payload on `dragstart` (`effectAllowed: copy`).
+  - [x] `components/canvas/canvas-flow.tsx` — wrapper `div` handles `dragover` (only for the shape MIME type) and `drop`: `screenToFlowPosition` (from `useReactFlow`) converts the cursor position, then `onNodesChange([{ type: "add", item }])` adds the node through `useLiveblocksFlow`, so it syncs via Liveblocks. Registers `nodeTypes = { canvasNode }`. `CanvasRoom` now wraps `CanvasFlow` in `ReactFlowProvider` (needed by `useReactFlow`).
+  - [x] `components/canvas/canvas-node.tsx` — basic renderer: every shape is a bordered `rounded-xl` box filling the node size, fill/text from the palette pair, centered label; `border-brand` when selected. No handles yet, so nodes can't be connected by dragging (spec doesn't ask for them).
+  - [x] Verified: `tsc --noEmit`, eslint, `npm run build` clean; payload round-trip for all 6 shapes, invalid payloads rejected, and created nodes checked (`canvasNode` type, empty label, default color, shape, size, ID format). Dragging onto a live canvas needs `LIVEBLOCKS_SECRET_KEY` and a manual browser check.
+
+- [x] **Canvas shape fix (`current-issues.md`)** — dropped nodes all looked like rounded rectangles.
+  - Audit: panel icons and drag payloads were correct; the drop handler already used `screenToFlowPosition` (handles pan + zoom) and set `data.shape`; no parent blocked drag events. Root cause was `canvas-node.tsx` ignoring `data.shape`. A lone node also looked huge because `fitView` zooms up to 2×.
+  - `canvas-node.tsx` now draws each shape as an SVG outline sized to the node (rectangle, diamond, circle/ellipse, pill, cylinder with top rim, horizontal hexagon), with palette fill, `--border-subtle` stroke (`--color-brand` when selected), and per-shape label padding so text stays inside the shape.
+  - `canvas-flow.tsx`: the dropped node is centered on the cursor; drops onto the shape panel (`data-shape-panel`) are ignored; `fitViewOptions={{ maxZoom: 1 }}`.
+  - Verified: `tsc --noEmit`, eslint, `npm run build` clean. Not yet checked by hand in the browser.
+
 ## Next Up
 
-- Manually verify the 07, 08 and 09 flows in the browser, then build the workspace canvas (Liveblocks room = project ID).
+- Add `LIVEBLOCKS_SECRET_KEY` to `.env.local` (and deployed envs), then manually verify the 07–12 flows in the browser (two signed-in sessions in the same room should see the same canvas; dropped shapes should appear for both).
+- Node handles/connections, label editing, custom `canvasEdge` rendering, live cursors, persistence.
 
 ## Open Questions
 
@@ -98,6 +130,7 @@ change.
 - Route protection lives in `proxy.ts` as a `clerkMiddleware` callback that checks the auth env-var paths directly, not `createRouteMatcher`, because `createRouteMatcher` is deprecated in `@clerk/nextjs` 7. When API routes and Server Functions are added, they still call `auth()` / `auth.protect()` themselves (invariant 3: auth is enforced at every mutation boundary).
 - `/api/*` routes skip the proxy's `auth.protect()`, so each handler must call `auth()` and return `401` itself. Any new API route has to do this, or it will be publicly reachable.
 - API response shapes: success is `{ project }` / `{ projects }` / `{ collaborator }` / `{ collaborators }`; errors are `{ error: string }` with the matching status (400/401/403/404/409).
+- Liveblocks auth uses access tokens (`prepareSession` + `session.allow(roomId)`), not ID tokens: project access lives in Postgres, so each token grants exactly the one room the DB check approved. Rooms are created private (`defaultAccesses: []`) on first auth.
 - Project ID = Liveblocks room ID: the client generates `slug-suffix` and sends it as `id` on create. Workspaces live at `/editor/[roomId]`.
 - Editor chrome (`EditorShell`) is rendered by each editor page, not a shared layout, so the workspace page can pass its project to the navbar. Project access for pages goes through `lib/project-access.ts`.
 - Client components rendered by the editor layout must not call `usePathname()`/`useSearchParams()` outside `<Suspense>`: with Cache Components, doing so blocks prerendering of `/editor/[projectId]` and fails the build. `useProjectActions` reads `window.location.pathname` at submit time instead.
@@ -112,4 +145,5 @@ change.
 - 2026-11-28: `DATABASE_URL` in `.env` and `.env.local` now uses `sslmode=verify-full` (was `require`). `pg` v8 already treated `require` as `verify-full` and printed a SECURITY WARNING on every connect; in `pg` v9, `require` will mean "encrypt but don't verify the certificate". Writing `verify-full` keeps today's behavior and removes the warning. Deployed environments must use the same setting. Verified: a direct `pg` connection to Prisma Postgres succeeds over SSL with no warning.
 - Prisma 7 `migrate dev` does not run `generate`. Run `npx prisma generate` after schema changes. Because `app/generated/prisma` is gitignored, deploys must also run `prisma generate` before `next build`; nothing does this yet.
 - 2026-11-29: iCloud had created untracked `* 2.tsx`/`* 2.md`/`* 2.json` duplicates (each byte-identical to an older commit) that broke `next build` typechecking. They were moved out of the repo. Stale `.next/dev/types` (left by `next dev` after a route rename) also break `next build`; delete that folder if it happens.
+- 2026-11-29 (10): iCloud duplicates appeared again, this time in generated folders (`.next/dev/types/* 2.ts`, `app/generated/prisma/* 2.ts`), breaking `tsc`. Fixed by deleting `.next/dev/types` and regenerating the Prisma client. Same root cause: the repo lives in an iCloud-synced folder.
 - shadcn style is `base-nova` (Base UI primitives via `@base-ui/react`, not Radix).
