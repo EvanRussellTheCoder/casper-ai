@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   cacheComponents: true,
+  images: {
+    // Clerk avatars shown in the share dialog.
+    remotePatterns: [new URL("https://img.clerk.com/**")],
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

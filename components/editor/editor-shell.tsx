@@ -2,24 +2,37 @@
 
 import { useState, type ReactNode } from "react";
 
+import { AiSidebar } from "@/components/editor/ai-sidebar";
 import { EditorNavbar } from "@/components/editor/editor-navbar";
 import { ProjectDialogsProvider } from "@/components/editor/project-dialogs-provider";
 import { ProjectSidebar } from "@/components/editor/project-sidebar";
 import { cn } from "@/lib/utils";
+import type { Project } from "@/types/project";
 
 interface EditorShellProps {
   /** Server-rendered project lists for the sidebar. */
   projectLists: ReactNode;
+  /**
+   * The open workspace's project. When set, the navbar shows its name with
+   * Share and AI sidebar actions, and the AI sidebar is rendered on the right.
+   */
+  project?: Project;
   children: ReactNode;
 }
 
 /**
  * Editor chrome: navbar on top, floating project sidebar, and the editor
- * content area below. Owns the sidebar open/closed state and provides
- * project actions to the sidebar and editor pages.
+ * content area below (plus the AI sidebar inside a workspace). Owns the
+ * sidebar open/closed state and provides project actions to the sidebar
+ * and editor pages.
  */
-export function EditorShell({ projectLists, children }: EditorShellProps) {
+export function EditorShell({
+  projectLists,
+  project,
+  children,
+}: EditorShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isAiSidebarOpen, setIsAiSidebarOpen] = useState(false);
   const closeSidebar = () => setIsSidebarOpen(false);
 
   return (
@@ -28,6 +41,15 @@ export function EditorShell({ projectLists, children }: EditorShellProps) {
         <EditorNavbar
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+          workspace={
+            project
+              ? {
+                  project,
+                  isAiSidebarOpen,
+                  onToggleAiSidebar: () => setIsAiSidebarOpen((open) => !open),
+                }
+              : undefined
+          }
         />
         {/* Mobile-only scrim: tapping outside the sidebar closes it. */}
         <div
@@ -43,7 +65,10 @@ export function EditorShell({ projectLists, children }: EditorShellProps) {
           onClose={closeSidebar}
           projectLists={projectLists}
         />
-        <main className="relative min-h-0 flex-1">{children}</main>
+        <div className="flex min-h-0 flex-1">
+          <main className="relative min-w-0 flex-1">{children}</main>
+          {project ? <AiSidebar isOpen={isAiSidebarOpen} /> : null}
+        </div>
       </div>
     </ProjectDialogsProvider>
   );

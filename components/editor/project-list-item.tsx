@@ -24,13 +24,18 @@ export function ProjectListItem({
   const isActive = pathname === `/editor/${encodeURIComponent(project.id)}`;
 
   return (
-    <li className="group flex items-center gap-1 rounded-xl px-3 py-2 hover:bg-subtle">
+    <li
+      className={cn(
+        "group flex items-center gap-1 rounded-xl px-3 py-2 hover:bg-subtle",
+        isActive && "bg-accent-dim hover:bg-accent-dim"
+      )}
+    >
       <Link
         href={`/editor/${encodeURIComponent(project.id)}`}
         aria-current={isActive ? "page" : undefined}
         className={cn(
           "min-w-0 flex-1 truncate text-sm text-copy-secondary group-hover:text-copy-primary",
-          isActive && "text-copy-primary"
+          isActive && "font-medium text-brand group-hover:text-brand"
         )}
       >
         {project.name}
