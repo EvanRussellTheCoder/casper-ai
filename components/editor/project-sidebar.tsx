@@ -1,68 +1,25 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 
-import { useProjectDialogsContext } from "@/components/editor/project-dialogs-provider";
-import { ProjectListItem } from "@/components/editor/project-list-item";
+import { useProjectActionsContext } from "@/components/editor/project-dialogs-provider";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import type { Project } from "@/types/project";
 
 interface ProjectSidebarProps {
   isOpen: boolean;
   onClose?: () => void;
+  /** Project lists, rendered on the server and passed in as a slot. */
+  projectLists: ReactNode;
 }
 
-interface EmptyStateProps {
-  message: string;
-}
-
-function EmptyState({ message }: EmptyStateProps) {
-  return (
-    <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-surface-border px-4 py-10 text-center text-sm text-copy-muted">
-      {message}
-    </div>
-  );
-}
-
-interface ProjectListProps {
-  projects: Project[];
-  emptyMessage: string;
-  onRename: (project: Project) => void;
-  onDelete: (project: Project) => void;
-}
-
-function ProjectList({
-  projects,
-  emptyMessage,
-  onRename,
-  onDelete,
-}: ProjectListProps) {
-  if (projects.length === 0) return <EmptyState message={emptyMessage} />;
-
-  return (
-    <ul className="flex flex-col gap-0.5">
-      {projects.map((project) => (
-        <ProjectListItem
-          key={project.id}
-          project={project}
-          onRename={onRename}
-          onDelete={onDelete}
-        />
-      ))}
-    </ul>
-  );
-}
-
-export function ProjectSidebar({ isOpen, onClose }: ProjectSidebarProps) {
-  const { projects, openCreate, openRename, openDelete } =
-    useProjectDialogsContext();
-
-  const ownedProjects = projects.filter((project) => project.role === "owner");
-  const sharedProjects = projects.filter(
-    (project) => project.role === "collaborator"
-  );
+export function ProjectSidebar({
+  isOpen,
+  onClose,
+  projectLists,
+}: ProjectSidebarProps) {
+  const { openCreate } = useProjectActionsContext();
 
   return (
     <aside
@@ -87,31 +44,7 @@ export function ProjectSidebar({ isOpen, onClose }: ProjectSidebarProps) {
         </Button>
       </div>
 
-      <Tabs
-        defaultValue="my-projects"
-        className="min-h-0 flex-1 overflow-y-auto px-4"
-      >
-        <TabsList className="w-full">
-          <TabsTrigger value="my-projects">My Projects</TabsTrigger>
-          <TabsTrigger value="shared">Shared</TabsTrigger>
-        </TabsList>
-        <TabsContent value="my-projects" className="py-2">
-          <ProjectList
-            projects={ownedProjects}
-            emptyMessage="No projects yet."
-            onRename={openRename}
-            onDelete={openDelete}
-          />
-        </TabsContent>
-        <TabsContent value="shared" className="py-2">
-          <ProjectList
-            projects={sharedProjects}
-            emptyMessage="No shared projects yet."
-            onRename={openRename}
-            onDelete={openDelete}
-          />
-        </TabsContent>
-      </Tabs>
+      {projectLists}
 
       <div className="border-t border-surface-border p-4">
         <Button className="w-full" onClick={openCreate}>

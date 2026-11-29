@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- 05 Prisma (`context/feature-specs/05-prisma.md`): `Project` and `ProjectCollaborator` models in `prisma/models/project.prisma`, cached Prisma client singleton in `lib/prisma.ts` (Accelerate for `prisma+postgres://` URLs, `@prisma/adapter-pg` otherwise), first migration, and generated client.
+- 07 Wire editor home (`context/feature-specs/07-wire-editor-home.md`): server-fetch owned + shared projects for the sidebar; `hooks/use-project-actions.ts` drives create (room ID = slug + short suffix, used as the project ID) / rename / delete against the project API; create navigates to the workspace, delete redirects to `/editor` when deleting the active workspace, otherwise refresh.
 
 ## Completed
 
@@ -50,24 +50,46 @@ change.
   - [x] Migration `prisma/migrations/*_init` created and applied; client generated to `app/generated/prisma` (gitignored).
   - [x] Verified: `tsc --noEmit`, eslint, and `npm run build` clean; a `count()` on both models through `lib/prisma.ts` succeeded against the database.
 
+- 06 Project APIs (`context/feature-specs/06-project-apis.md`):
+  - [x] `app/api/projects/route.ts` — `GET` lists projects where `ownerId` is the Clerk user ID (newest first) → `{ projects }`; `POST` creates with `ownerId` from Clerk → `201 { project }`. Missing, `null`, or blank `name` (or an empty body) defaults to `Untitled Project`; IDs come from the schema's `cuid()` default.
+  - [x] `app/api/projects/[projectId]/route.ts` — `PATCH` renames (`name` required, trimmed, non-blank) → `{ project }`; `DELETE` → `{ project }` (the deleted record). Both check ownership first: `404` if missing, `403` if not the owner. The mutation's `where` also includes `ownerId`, so a project deleted between the check and the write returns `404`.
+  - [x] Shared modules: `lib/api-response.ts` (`{ error }` shape, 401/403/404 helpers), `lib/project-input.ts` (JSON body reading + create/rename validation → `400`), `lib/project-access.ts` (`checkProjectOwnership`).
+  - [x] `proxy.ts` — `/api/*` is excluded from `auth.protect()` because Clerk answers signed-out non-page requests with `404`, not `401`. Every handler calls `auth()` and returns `401` itself.
+  - [x] Verified: `npm run build`, `tsc --noEmit`, and eslint clean. Against `next start`, signed-out `GET`/`POST`/`PATCH`/`DELETE` all return `401 {"error":"Unauthorized"}`. Signed-in create/rename/delete and the `403` non-owner path still need a manual check with a real session.
+
+- 07 Wire editor home (`context/feature-specs/07-wire-editor-home.md`):
+  - [x] `lib/projects.ts` — server data helper: `getEditorProjects()` returns `{ owned, shared }` (owned by Clerk user ID; shared = projects with a `ProjectCollaborator` row matching any of the user's Clerk emails, lowercased, excluding owned). `getAccessibleProject(id)` returns the project for its owner or a collaborator, else `null`.
+  - [x] Fetching happens on the server in `app/editor/layout.tsx`, not `app/editor/page.tsx`, because the sidebar is part of the shared editor chrome. The layout passes `<Suspense><SidebarProjects /></Suspense>` to `EditorShell` as the `projectLists` slot; `components/editor/sidebar-projects.tsx` (async server component) passes both lists to `components/editor/project-tabs.tsx`. No client-side fetching.
+  - [x] `hooks/use-project-actions.ts` replaces `hooks/use-project-dialogs.ts` (`lib/mock-projects.ts` deleted). Create: a 6-char suffix (`lib/room-id.ts` `generateRoomSuffix`) is generated when the dialog opens; room ID = `slugify(name)-suffix` (max 100 chars) and is sent as the project `id`, then `router.push('/editor/{id}')` + `router.refresh()`. Rename: `PATCH`, then refresh (ID/room ID does not change). Delete: `DELETE`, then `router.replace('/editor')` if it was the active workspace, and refresh. Errors stay in the open dialog (`components/editor/dialog-error.tsx`).
+  - [x] API: `POST /api/projects` accepts an optional `id` (must match `ROOM_ID_PATTERN`, ≤ 100 chars → else `400`); duplicate ID → `409`. Without `id`, the cuid default still applies.
+  - [x] Dialogs: Create shows the room ID preview; Rename is pre-filled (submit disabled when blank or unchanged); Delete shows the project name.
+  - [x] Sidebar items link to `/editor/[projectId]` and mark the active one.
+  - [x] `app/editor/[projectId]/page.tsx` — minimal placeholder workspace (name + ID) so create has somewhere to go; `404` unless owner or collaborator. Canvas not built.
+  - [x] Verified: `npm run build`, `tsc --noEmit`, eslint clean; room ID and create-input parsing checked against sample inputs. Create/rename/delete with a real signed-in session still need a manual browser check.
+
 ## Next Up
 
-- [Next unit after 05 Prisma]
+- Manually verify the 07 flows in the browser, then build the workspace canvas (Liveblocks room = project ID).
 
 ## Open Questions
 
-- The editor currently lives at `/editor` with no project ID in the URL. Revisit the route shape (e.g. `/editor/[projectId]`) when projects are introduced.
+- Collaborator emails are matched as stored, against the user's lowercased Clerk emails. The invite flow (not built yet) should store emails lowercased.
 
 ## Architecture Decisions
 
 - Route protection lives in `proxy.ts` as a `clerkMiddleware` callback that checks the auth env-var paths directly, not `createRouteMatcher`, because `createRouteMatcher` is deprecated in `@clerk/nextjs` 7. When API routes and Server Functions are added, they still call `auth()` / `auth.protect()` themselves (invariant 3: auth is enforced at every mutation boundary).
+- `/api/*` routes skip the proxy's `auth.protect()`, so each handler must call `auth()` and return `401` itself. Any new API route has to do this, or it will be publicly reachable.
+- API response shapes: success is `{ project }` / `{ projects }`; errors are `{ error: string }` with the matching status (400/401/403/404/409).
+- Project ID = Liveblocks room ID: the client generates `slug-suffix` and sends it as `id` on create. Workspaces live at `/editor/[projectId]`.
+- Client components rendered by the editor layout must not call `usePathname()`/`useSearchParams()` outside `<Suspense>`: with Cache Components, doing so blocks prerendering of `/editor/[projectId]` and fails the build. `useProjectActions` reads `window.location.pathname` at submit time instead.
 - `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up` were added to `.env.local` (they were missing; the spec assumes they exist). These are Clerk's standard variable names. They must also be set in every deployed environment.
 
 ## Session Notes
 
 - 2026-11-27: The project is in an iCloud-synced Desktop folder. iCloud evicted files in `node_modules` (marked `dataless`), which broke `npx`/`node` with empty-file JSON parse errors and caused commands to hang. Fixed by deleting `node_modules` and running `npm install`, which also re-synced `package-lock.json`. To stop it happening again, move the repo out of iCloud-synced folders.
-- `Project` type lives in `types/project.ts` (`role: "owner" | "collaborator"` from the current user's view). Replace with the Prisma-backed shape when projects are persisted.
+- `Project` type in `types/project.ts` is the UI view (`id`, `name`, `role: "owner" | "collaborator"`); `lib/projects.ts` maps Prisma rows into it.
 - `lib/utils.ts` re-exports `cn` from the `cn` package (shadcn's drop-in replacement for clsx + tailwind-merge), as generated by `shadcn init`.
 - Prisma config lives in `prisma7.config.ts` (loads `.env` via `dotenv/config`); the CLI picks it up automatically. Schema is multi-file: `prisma/schema.prisma` (generator + datasource) plus `prisma/models/*.prisma`.
+- 2026-11-28: `DATABASE_URL` in `.env` and `.env.local` now uses `sslmode=verify-full` (was `require`). `pg` v8 already treated `require` as `verify-full` and printed a SECURITY WARNING on every connect; in `pg` v9, `require` will mean "encrypt but don't verify the certificate". Writing `verify-full` keeps today's behavior and removes the warning. Deployed environments must use the same setting. Verified: a direct `pg` connection to Prisma Postgres succeeds over SSL with no warning.
 - Prisma 7 `migrate dev` does not run `generate`. Run `npx prisma generate` after schema changes. Because `app/generated/prisma` is gitignored, deploys must also run `prisma generate` before `next build`; nothing does this yet.
 - shadcn style is `base-nova` (Base UI primitives via `@base-ui/react`, not Radix).

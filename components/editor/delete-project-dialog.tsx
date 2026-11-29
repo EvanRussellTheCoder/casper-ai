@@ -1,15 +1,17 @@
 "use client";
 
+import { DialogError } from "@/components/editor/dialog-error";
 import { EditorDialog } from "@/components/editor/editor-dialog";
 import { Button } from "@/components/ui/button";
-import type { ProjectDialogsController } from "@/hooks/use-project-dialogs";
+import type { ProjectActionsController } from "@/hooks/use-project-actions";
 
 interface DeleteProjectDialogProps {
-  controller: ProjectDialogsController;
+  controller: ProjectActionsController;
 }
 
 export function DeleteProjectDialog({ controller }: DeleteProjectDialogProps) {
-  const { openDialog, target, isSubmitting, close, submitDelete } = controller;
+  const { openDialog, target, isSubmitting, error, close, submitDelete } =
+    controller;
 
   return (
     <EditorDialog
@@ -28,13 +30,15 @@ export function DeleteProjectDialog({ controller }: DeleteProjectDialogProps) {
           </Button>
           <Button
             variant="destructive"
-            onClick={submitDelete}
+            onClick={() => void submitDelete()}
             disabled={isSubmitting}
           >
             Delete
           </Button>
         </>
       }
-    />
+    >
+      <DialogError message={error} />
+    </EditorDialog>
   );
 }
