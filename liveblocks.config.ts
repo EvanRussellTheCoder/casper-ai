@@ -4,10 +4,14 @@ declare global {
   interface Liveblocks {
     // Each user's Presence, for useMyPresence, useOthers, etc.
     Presence: {
-      /** Canvas cursor position; `null` when the pointer is off the canvas. */
+      /**
+       * Cursor position in React Flow canvas (flow) coordinates, so it stays
+       * on the same spot of the diagram for every viewer's pan/zoom.
+       * `null` when the pointer is off the canvas.
+       */
       cursor: { x: number; y: number } | null;
       /** True while this user is waiting on an AI response. */
-      isThinking: boolean;
+      thinking: boolean;
     };
 
     // User info set by `POST /api/liveblocks-auth`

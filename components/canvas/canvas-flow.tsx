@@ -1,7 +1,11 @@
 "use client";
 
-import { useCallback, type DragEvent } from "react";
-import { useRedo, useUndo } from "@liveblocks/react/suspense";
+import { useCallback, type DragEvent, type MouseEvent } from "react";
+import {
+  useRedo,
+  useUndo,
+  useUpdateMyPresence,
+} from "@liveblocks/react/suspense";
 import { useLiveblocksFlow } from "@liveblocks/react-flow";
 import {
   Background,
@@ -20,7 +24,11 @@ import {
 import { CanvasControls } from "@/components/canvas/canvas-controls";
 import { CanvasEdge as CanvasEdgeView } from "@/components/canvas/canvas-edge";
 import { CanvasNode } from "@/components/canvas/canvas-node";
+import { LiveCursors } from "@/components/canvas/live-cursors";
+import { PresenceAvatars } from "@/components/canvas/presence-avatars";
 import { SHAPE_PANEL_ATTR, ShapePanel } from "@/components/canvas/shape-panel";
+import { useCanvasAutosave } from "@/hooks/use-canvas-autosave";
+import { useCanvasRestore } from "@/hooks/use-canvas-restore";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useTemplateImporter } from "@/hooks/use-template-importer";
 import { DEFAULT_EDGE_OPTIONS } from "@/lib/canvas-edge";
@@ -43,14 +51,20 @@ const defaultEdgeOptions: DefaultEdgeOptions = DEFAULT_EDGE_OPTIONS;
 const isValidConnection: IsValidConnection<CanvasEdge> = (connection) =>
   connection.source !== connection.target;
 
+interface CanvasFlowProps {
+  /** Project ID (= Liveblocks room ID), used by the canvas save/load API. */
+  projectId: string;
+}
+
 /**
  * React Flow canvas whose nodes and edges live in Liveblocks Storage.
- * Suspends until Storage is loaded; the room starts with no nodes or edges.
+ * Suspends until Storage is loaded. An empty room is filled from the saved
+ * canvas (Vercel Blob), and changes are autosaved back to it.
  * Shapes dragged from the shape panel are dropped in as new nodes, and
  * starter templates are imported through the navbar Templates button.
  * Must render inside a `ReactFlowProvider`.
  */
-export function CanvasFlow() {
+export function CanvasFlow({ projectId }: CanvasFlowProps) {
   const { nodes, edges, onNodesChange, onEdgesChange, onConnect, onDelete } =
     useLiveblocksFlow<CanvasNodeType, CanvasEdge>({
       suspense: true,
@@ -63,6 +77,31 @@ export function CanvasFlow() {
   const redo = useRedo();
   useKeyboardShortcuts({ reactFlow, onUndo: undo, onRedo: redo });
   useTemplateImporter({ reactFlow, onNodesChange, onEdgesChange });
+  const restoreState = useCanvasRestore({
+    projectId,
+    nodes,
+    edges,
+    reactFlow,
+    onNodesChange,
+    onEdgesChange,
+  });
+  useCanvasAutosave({ projectId, nodes, edges, restoreState });
+  const updateMyPresence = useUpdateMyPresence();
+
+  // Broadcast the cursor in flow coordinates so it lands on the same spot of
+  // the diagram for everyone, whatever their pan/zoom.
+  const handleMouseMove = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      updateMyPresence({
+        cursor: screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+      });
+    },
+    [screenToFlowPosition, updateMyPresence],
+  );
+
+  const handleMouseLeave = useCallback(() => {
+    updateMyPresence({ cursor: null });
+  }, [updateMyPresence]);
 
   const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
     if (!event.dataTransfer.types.includes(SHAPE_DRAG_MIME)) return;
@@ -118,6 +157,8 @@ export function CanvasFlow() {
         onConnect={onConnect}
         isValidConnection={isValidConnection}
         onDelete={onDelete}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
         connectionMode={ConnectionMode.Loose}
         fitView
         fitViewOptions={{ maxZoom: 1 }}
@@ -137,7 +178,9 @@ export function CanvasFlow() {
           maskColor="rgba(8, 8, 9, 0.6)"
           nodeColor="var(--border-subtle)"
         />
+        <LiveCursors />
       </ReactFlow>
+      <PresenceAvatars />
       <ShapePanel />
       <CanvasControls />
     </div>
