@@ -3,10 +3,10 @@
 import { UserButton } from "@clerk/nextjs";
 import { PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
 
+import { SaveButton } from "@/components/editor/save-button";
 import { ShareButton } from "@/components/editor/share-button";
 import { TemplatesButton } from "@/components/editor/templates-button";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import type { Project } from "@/types/project";
 
 /** Workspace-only navbar content: the open project's name and its actions. */
@@ -56,11 +56,12 @@ export function EditorNavbar({
       <div className="flex flex-1 items-center justify-end gap-2">
         {workspace ? (
           <>
+            <SaveButton />
             <TemplatesButton />
             <ShareButton project={workspace.project} />
             <Button
-              variant="ghost"
-              size="icon-sm"
+              variant={workspace.isAiSidebarOpen ? "default" : "outline"}
+              size="sm"
               onClick={workspace.onToggleAiSidebar}
               aria-label={
                 workspace.isAiSidebarOpen
@@ -68,16 +69,15 @@ export function EditorNavbar({
                   : "Open AI sidebar"
               }
               aria-expanded={workspace.isAiSidebarOpen}
-              className={cn(
-                "text-copy-muted hover:text-copy-primary",
-                workspace.isAiSidebarOpen && "text-ai-text"
-              )}
             >
-              <Sparkles />
+              <Sparkles data-icon="inline-start" />
+              AI
             </Button>
           </>
-        ) : null}
-        <UserButton />
+        ) : (
+          // In a workspace the UserButton lives in the canvas presence group.
+          <UserButton />
+        )}
       </div>
     </header>
   );

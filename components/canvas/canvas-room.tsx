@@ -27,12 +27,12 @@ export function CanvasRoom({ roomId }: CanvasRoomProps) {
     <LiveblocksProvider authEndpoint="/api/liveblocks-auth">
       <RoomProvider
         id={roomId}
-        initialPresence={{ cursor: null, isThinking: false }}
+        initialPresence={{ cursor: null, thinking: false }}
       >
         <ErrorBoundary fallback={<CanvasError />}>
           <ClientSideSuspense fallback={<CanvasLoading />}>
             <ReactFlowProvider>
-              <CanvasFlow />
+              <CanvasFlow projectId={roomId} />
             </ReactFlowProvider>
           </ClientSideSuspense>
         </ErrorBoundary>
